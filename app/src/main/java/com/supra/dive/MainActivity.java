@@ -1,14 +1,24 @@
 package com.supra.dive;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.Locale;
+
 public class MainActivity extends Activity {
+
+    private TextView status;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -23,27 +33,4 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("SupraDive");
         title.setTextSize(42);
-        title.setTextColor(0xFFFFFFFF);
-        title.setGravity(Gravity.CENTER);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Talk. It clicks.");
-        subtitle.setTextSize(18);
-        subtitle.setTextColor(0xFF9A9AB0);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 20, 0, 80);
-
-        Button button = new Button(this);
-        button.setText("START");
-        button.setTextSize(22);
-        button.setOnClickListener(v ->
-            Toast.makeText(this, "SupraDive is alive", Toast.LENGTH_LONG).show()
-        );
-
-        layout.addView(title);
-        layout.addView(subtitle);
-        layout.addView(button);
-
-        setContentView(layout);
-    }
-}
+        title.set
