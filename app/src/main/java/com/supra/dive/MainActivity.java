@@ -1,10 +1,11 @@
 package com.supra.dive;
+import android.*;
 import android.app.*;
 import android.content.*;
+import android.content.pm.*;
 import android.net.*;
 import android.os.*;
 import android.provider.*;
-import android.speech.*;
 import android.speech.tts.*;
 import android.view.*;
 import android.widget.*;
@@ -15,11 +16,14 @@ TextView s;
 TextView u;
 EditText in;
 Button muteBtn;
+Button talkBtn;
 TextToSpeech tts;
 Handler h;
+ContinuousVoiceListener voice;
 String last = "";
 String lang = "ar-SA";
 boolean muted = false;
+boolean opening = false;
 protected void onCreate(Bundle b) {
 super.onCreate(b);
 h = new Handler();
@@ -32,7 +36,7 @@ t.setText("SupraDive");
 t.setTextSize(40);
 t.setGravity(17);
 s = new TextView(this);
-s.setText("Talk or type");
+s.setText("Press TALK once");
 s.setTextSize(17);
 s.setGravity(17);
 s.setPadding(0, 30, 0, 30);
@@ -52,14 +56,24 @@ String q = in.getText().toString();
 if (q.trim().length() > 0) handle(q);
 }
 });
-Button btn = new Button(this);
-btn.setText("TALK");
-btn.setTextSize(22);
-btn.setOnClickListener(
+talkBtn = new Button(this);
+talkBtn.setText("TALK");
+talkBtn.setTextSize(22);
+talkBtn.setOnClickListener(
 new View.OnClickListener() {
 public void onClick(View v) {
-if (muted) s.setText("Mic muted");
-else listen();
+if (muted) {
+s.setText("Mic muted");
+return;
+}
+if (checkSelfPermission(
+Manifest.permission.RECORD_AUDIO)
+!= PackageManager.PERMISSION_GRANTED) {
+requestPermissions(new String[]{
+Manifest.permission.RECORD_AUDIO}, 2);
+} else {
+voice.toggle();
+}
 }
 });
 Button stop = new Button(this);
@@ -67,6 +81,7 @@ stop.setText("STOP");
 stop.setOnClickListener(
 new View.OnClickListener() {
 public void onClick(View v) {
+voice.stop();
 stopAll();
 s.setText("Stopped");
 }
@@ -77,6 +92,7 @@ muteBtn.setOnClickListener(
 new View.OnClickListener() {
 public void onClick(View v) {
 muted = !muted;
+if (muted) voice.stop();
 muteBtn.setText(
 muted ? "UNMUTE MIC" : "MUTE MIC");
 s.setText(muted ? "Mic muted" : "Mic on");
@@ -89,7 +105,7 @@ new View.OnClickListener() {
 public void onClick(View v) {
 lang = "en-US";
 last = "Demo";
-say("Demo mode. Say YouTube or 【entity-Roblox¦canonical_name=Roblox】");
+say("Demo mode. Say YouTube or Roblox");
 }
 });
 Button clear = new Button(this);
@@ -97,6 +113,7 @@ clear.setText("CLEAR");
 clear.setOnClickListener(
 new View.OnClickListener() {
 public void onClick(View v) {
+voice.stop();
 stopAll();
 last = "";
 in.setText("");
@@ -124,7 +141,7 @@ l.addView(s);
 l.addView(u);
 l.addView(in);
 l.addView(send);
-l.addView(btn);
+l.addView(talkBtn);
 l.addView(stop);
 l.addView(muteBtn);
 l.addView(demo);
@@ -134,59 +151,63 @@ l.addView(bar);
 ScrollView sc = new ScrollView(this);
 sc.addView(l);
 setContentView(sc);
+voice = new ContinuousVoiceListener(this,
+new ContinuousVoiceListener.Listener() {
+public void onStateChanged(boolean on) {
+talkBtn.setText(on ? "LISTENING..." : "TALK");
+if (on) s.setText("Listening...");
+}
+public void onPartialSpeech(String text) {
+s.setText(text);
+}
+public void onFinalSpeech(String text) {
+handle(text);
+}
+public void onError(int code) {
+s.setText("Voice error " + code);
+}
+});
 tts = new TextToSpeech(this,
 new TextToSpeech.OnInitListener() {
 public void onInit(int st) {
-if (st == TextToSpeech.SUCCESS)
+if (st == TextToSpeech.SUCCESS) {
 tts.setLanguage(new Locale("ar"));
+tts.setOnUtteranceProgressListener(
+new UtteranceProgressListener() {
+public void onStart(String id) {}
+public void onDone(String id) {
+resumeVoice();
+}
+public void onError(String id) {
+resumeVoice();
 }
 });
+}
+}
+});
+}
+void resumeVoice() {
+if (voice != null && voice.isListening()
+&& !opening && !muted)
+voice.resumeAfterSpeech();
+}
+public void onRequestPermissionsResult(
+int r, String[] perms, int[] res) {
+super.onRequestPermissionsResult(r, perms, res);
+if (r == 2 && res.length > 0
+&& res[0] == PackageManager.PERMISSION_GRANTED) {
+voice.start();
+} else if (r == 2) {
+s.setText("Mic permission denied");
+}
 }
 void stopAll() {
 if (h != null)
 h.removeCallbacksAndMessages(null);
 if (tts != null) tts.stop();
 }
-void listen() {
-Intent i = new Intent(
-RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-i.putExtra(
-RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-i.putExtra(
-RecognizerIntent.EXTRA_LANGUAGE, "ar-SA");
-i.putExtra(
-"android.speech.extra.ENABLE_LANGUAGE_DETECTION",
-true);
-ArrayList<String> langs =
-new ArrayList<String>();
-Locale[] all = Locale.getAvailableLocales();
-for (Locale loc : all) {
-String tag = loc.toLanguageTag();
-if (tag.length() >= 2) langs.add(tag);
-}
-i.putExtra(
-"android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES",
-langs);
-try { startActivityForResult(i, 1); }
-catch (Exception e) { say("No voice"); }
-}
-protected void onActivityResult(
-int r, int c, Intent d) {
-super.onActivityResult(r, c, d);
-if (r != 1 || c != RESULT_OK) return;
-if (d == null) return;
-String det = d.getStringExtra(
-"android.speech.extra.DETECTED_LANGUAGE");
-if (det != null && det.length() >= 2)
-lang = det;
-ArrayList<String> a =
-d.getStringArrayListExtra(
-RecognizerIntent.EXTRA_RESULTS);
-if (a == null || a.isEmpty()) return;
-handle(a.get(0));
-}
 void handle(final String heard) {
+opening = false;
 last = heard;
 s.setText(heard);
 SharedPreferences p =
@@ -240,12 +261,14 @@ String ok = isAr ? ar(0x62D,0x627,
 0x62D,32) : "Opening ";
 if (x.contains(stp) || x.contains(stp2)
 || x.equals("stop")) {
+voice.stop();
 stopAll();
 s.setText("Stopped");
 }
 else if (x.contains(yt) || x.contains(yt2)
 || x.contains(yt3)
 || x.contains("you"+"tube")) {
+opening = true;
 say(ok + (isAr ? yt : "You"+"Tube"));
 later(new Runnable() {
 public void run() {
@@ -257,6 +280,7 @@ else if (x.contains(rb)
 || x.contains(rb2)
 || x.contains(rb3)
 || x.contains("rob"+"lox")) {
+opening = true;
 say(ok + (isAr ? rb : "Rob"+"lox"));
 later(new Runnable() {
 public void run() {
@@ -269,6 +293,7 @@ else if (x.contains(cam)
 || x.contains("camera")
 || x.contains("camara")
 || x.contains("kamera")) {
+opening = true;
 say(ok + (isAr ? ar(0x627,0x644,
 0x643,0x627,0x645,0x64A,0x631,
 0x627) : "camera"));
@@ -286,6 +311,7 @@ else if (x.contains(set)
 || x.contains("settings")
 || x.contains("ajustes")
 || x.contains("ayarlar")) {
+opening = true;
 say(ok + (isAr ? ar(0x627,0x644,
 0x625,0x639,0x62F,0x627,0x62F,
 0x627,0x62A) : "settings"));
@@ -323,6 +349,7 @@ say(isAr ? ar(0x647,0x644,0x627,
 32,0x641,0x64A,0x643) : "Hello");
 }
 else {
+opening = true;
 say(isAr ? ar(0x628,0x62F,0x648,
 0x631,32,0x644,0x643,32,0x628,
 0x627,0x644,0x627,0x646,0x62A,
@@ -363,6 +390,10 @@ h.postDelayed(r, 1300);
 }
 void say(String m) {
 s.setText(last + "\n" + m);
+if (voice != null && voice.isListening()) {
+if (opening) voice.stop();
+else voice.pauseForSpeech();
+}
 if (tts != null) {
 tts.setLanguage(
 Locale.forLanguageTag(lang));
@@ -378,6 +409,7 @@ else startActivity(new Intent(
 Intent.ACTION_VIEW, Uri.parse(u2)));
 }
 protected void onDestroy() {
+if (voice != null) voice.stop();
 stopAll();
 if (tts != null) tts.shutdown();
 super.onDestroy();
